@@ -1,0 +1,14 @@
+services:
+  server:
+    image: ghcr.io/eguee23/jhgpl-server:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      INVENTARIO_TOKEN: ${INVENTARIO_TOKEN:?define INVENTARIO_TOKEN en .env}
+    volumes:
+      - data:/data
+
+volumes:
+  data:
