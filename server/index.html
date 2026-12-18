@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Inventario de equipos</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #ccc; padding: .4rem; text-align: left; vertical-align: top; }
+  input { padding: .3rem; width: 20rem; }
+</style>
+</head>
+<body>
+<h1>Inventario de equipos</h1>
+<label>Buscar: <input id="q" type="search" placeholder="equipo, SO, programa…"></label>
+<p id="msg" role="status"></p>
+<table>
+  <thead><tr><th>Equipo</th><th>Sistema operativo</th><th>CPU</th><th>RAM</th><th>Discos</th><th>Temp. máx</th><th>Programas</th><th>Último reporte (UTC)</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+// Los datos vienen de los agentes: se escapan siempre antes de insertarlos (evita XSS).
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gb = b => (b / 1073741824).toFixed(1) + ' GB';
+let data = [];
+
+async function load() {
+  let token = localStorage.getItem('token') || prompt('Token del inventario:');
+  const r = await fetch('/api/machines', { headers: { 'x-token': token || '' } });
+  if (r.status === 401) { localStorage.removeItem('token'); msg.textContent = 'Token inválido. Recargue la página.'; return; }
+  localStorage.setItem('token', token);
+  data = await r.json();
+  render();
+}
+
+function render() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const list = data.filter(m => !q || JSON.stringify(m).toLowerCase().includes(q));
+  msg.textContent = list.length + ' equipo(s)';
+  rows.innerHTML = list.map(m => {
+    const temps = (m.temperatures || []).map(t => t.celsius).filter(t => t != null);
+    const progs = m.programs || [];
+    return `<tr>
+      <td>${esc(m.hostname)}</td>
+      <td>${esc(m.os)}<br><small>${esc(m.kernel)}</small></td>
+      <td>${esc(m.cpu)} (${esc(m.cpu_cores)} núcleos)</td>
+      <td>${gb(m.ram_used)} / ${gb(m.ram_total)}</td>
+      <td>${(m.disks || []).map(d => `${esc(d.mount)}: ${gb(d.free)} libres de ${gb(d.total)}`).join('<br>')}</td>
+      <td>${temps.length ? Math.max(...temps).toFixed(0) + ' °C' : 'n/d'}</td>
+      <td><details><summary>${progs.length}</summary>${progs.map(p => esc(p.name + ' ' + p.version)).join('<br>')}</details></td>
+      <td>${esc(m.updated_at)}</td>
+    </tr>`;
+  }).join('');
+}
+
+document.getElementById('q').addEventListener('input', render);
+load();
+</script>
+</body>
+</html>
