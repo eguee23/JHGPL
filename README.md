@@ -165,7 +165,38 @@ Después, configura los agentes con `https://inventario.tuempresa.com` en lugar 
 
 ## 6. Desplegar el agente
 
-El agente se ejecuta una vez y termina. Se programa para que corra periódicamente.
+El agente se ejecuta una vez y termina. Puedes correrlo a mano, sin instalar nada, o programarlo para que corra periódicamente.
+
+### Una sola vez, sin instalar
+
+Útil para hacer el inventario inicial, revisar un equipo prestado o probar. Se corre el ejecutable directamente desde una carpeta compartida o una USB. No se copia nada al equipo ni se crea ninguna tarea programada. El equipo queda registrado en el panel con los datos de ese momento; después solo se actualiza si vuelves a correr el agente.
+
+El token se pide por teclado para que no quede guardado en el historial de la consola.
+
+**Windows** (PowerShell; ábrelo **como administrador** si quieres la temperatura, que es lo único que lo exige):
+
+```powershell
+$env:INVENTARIO_TOKEN = Read-Host "Token"
+\\servidor\share\inventario-agent.exe https://inventario.tuempresa.com
+```
+
+Desde `cmd`:
+
+```bat
+set /p INVENTARIO_TOKEN=Token: 
+\\servidor\share\inventario-agent.exe https://inventario.tuempresa.com
+```
+
+**Linux** (con `sudo`, para que pueda leer el serial):
+
+```bash
+read -rsp "Token: " T; echo
+sudo INVENTARIO_TOKEN="$T" /media/usb/inventario-agent https://inventario.tuempresa.com
+```
+
+Si el archivo no se ejecuta, dale permiso con `chmod +x inventario-agent`, o cópialo primero a `/tmp`, porque algunas USB se montan con `noexec`.
+
+Al terminar debe mostrar `inventario enviado`. Cierra la consola: el token solo vivía en esa sesión.
 
 ### Windows (Programador de tareas, como SYSTEM)
 
