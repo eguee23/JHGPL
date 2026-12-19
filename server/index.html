@@ -2,59 +2,355 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Inventario de equipos</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { border-bottom: 1px solid #ccc; padding: .4rem; text-align: left; vertical-align: top; }
-  input { padding: .3rem; width: 20rem; }
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e7ec; --brand:#2f6fed; --brand-ink:#fff;
+          --ok:#12805c; --warn:#b54708; --bad:#c01048; --side:#111827; --radius:10px; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  a { color:var(--brand); text-decoration:none; }
+  button, .btn { font:inherit; border:1px solid var(--line); background:#fff; color:var(--ink); padding:.45rem .9rem; border-radius:8px; cursor:pointer; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:var(--brand-ink); }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+  input, select, textarea { font:inherit; width:100%; padding:.45rem .6rem; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
+  .layout { display:grid; grid-template-columns:230px 1fr; min-height:100vh; }
+  nav { background:var(--side); color:#cbd5e1; padding:1.2rem .8rem; display:flex; flex-direction:column; gap:.2rem; }
+  nav .logo { color:#fff; font-weight:700; font-size:1.05rem; padding:.2rem .6rem 1.2rem; }
+  nav a { color:#cbd5e1; padding:.55rem .7rem; border-radius:8px; }
+  nav a:hover, nav a.on { background:#1f2937; color:#fff; }
+  nav .foot { margin-top:auto; font-size:.85rem; padding:.6rem; border-top:1px solid #1f2937; }
+  nav .foot button { background:none; border:none; color:#93c5fd; padding:.2rem 0; display:block; }
+  main { padding:1.6rem 2rem; max-width:1400px; width:100%; }
+  header.top { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin-bottom:1.2rem; }
+  header.top h1 { font-size:1.4rem; margin:0 auto 0 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:1rem 1.2rem; }
+  .card h3 { margin:0 0 .8rem; font-size:.95rem; }
+  .grid { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); }
+  .kpis { display:grid; gap:1rem; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); margin-bottom:1rem; }
+  .kpi b { display:block; font-size:1.9rem; }
+  .kpi span { color:var(--muted); }
+  .bar { display:grid; grid-template-columns:minmax(90px, 40%) 1fr 2.5rem; gap:.5rem; align-items:center; margin:.35rem 0; }
+  .bar span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bar div { background:#eef2ff; border-radius:99px; height:.65rem; }
+  .bar i { display:block; height:100%; background:var(--brand); border-radius:99px; min-width:4px; }
+  .bar b { text-align:right; }
+  .filters { display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:1rem; }
+  .filters input { max-width:320px; } .filters select { max-width:200px; }
+  .table { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); }
+  table { border-collapse:collapse; width:100%; }
+  th, td { padding:.6rem .8rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
+  th { font-size:.78rem; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); background:#fafbfc; }
+  tbody tr.click { cursor:pointer; } tbody tr.click:hover { background:#f5f8ff; }
+  .muted { color:var(--muted); } small { color:var(--muted); }
+  .badge { display:inline-block; padding:.1rem .55rem; border-radius:99px; font-size:.78rem; font-weight:600; background:#eef2f6; color:#344054; white-space:nowrap; }
+  .b-Activo, .b-Cerrado, .b-Baja { background:#e7f6ef; color:var(--ok); }
+  .b-En.bodega, .b-Media, .b-En.proceso { background:#fff4e5; color:var(--warn); }
+  .b-En.reparación, .b-Alta, .b-Abierto { background:#fde8ef; color:var(--bad); }
+  dl.info { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:.8rem 1.2rem; margin:0; }
+  dl.info dt { font-size:.78rem; color:var(--muted); } dl.info dd { margin:0; font-weight:500; overflow-wrap:anywhere; }
+  .timeline { list-style:none; margin:0; padding:0; }
+  .timeline li { border-left:2px solid var(--line); padding:0 0 1rem 1rem; position:relative; }
+  .timeline li::before { content:""; position:absolute; left:-6px; top:4px; width:10px; height:10px; border-radius:50%; background:var(--brand); }
+  .stack > * + * { margin-top:1rem; }
+  dialog { border:none; border-radius:var(--radius); padding:0; width:min(680px, 95vw); box-shadow:0 20px 60px #0004; }
+  dialog form { padding:1.4rem; } dialog h2 { margin:0 0 1rem; font-size:1.15rem; }
+  dialog .grid { grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:.8rem; }
+  dialog label, .login label { display:flex; flex-direction:column; gap:.25rem; font-size:.85rem; color:var(--muted); }
+  dialog label.wide { grid-column:1 / -1; }
+  dialog footer { display:flex; justify-content:flex-end; gap:.5rem; margin-top:1.2rem; }
+  .err { color:var(--bad); min-height:1.2em; margin:.6rem 0 0; }
+  .login { min-height:100vh; display:grid; place-items:center; }
+  .login form { width:min(360px, 92vw); display:flex; flex-direction:column; gap:.9rem; }
+  .login h1 { margin:0; font-size:1.3rem; }
+  @media (max-width:800px) { .layout { grid-template-columns:1fr; } nav { flex-direction:row; flex-wrap:wrap; } nav .foot { margin:0; border:0; } main { padding:1rem; } }
+  @media print { nav, .noprint { display:none !important; } .layout { display:block; } body { background:#fff; } .card { break-inside:avoid; } }
 </style>
 </head>
 <body>
-<h1>Inventario de equipos</h1>
-<label>Buscar: <input id="q" type="search" placeholder="equipo, SO, programa…"></label>
-<p id="msg" role="status"></p>
-<table>
-  <thead><tr><th>Equipo</th><th>Sistema operativo</th><th>CPU</th><th>RAM</th><th>Discos</th><th>Temp. máx</th><th>Programas</th><th>Último reporte (UTC)</th></tr></thead>
-  <tbody id="rows"></tbody>
-</table>
+<div id="app"></div>
 <script>
-// Los datos vienen de los agentes: se escapan siempre antes de insertarlos (evita XSS).
+// Los datos vienen de usuarios y de los agentes: se escapan siempre antes de insertarlos (evita XSS).
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const gb = b => (b / 1073741824).toFixed(1) + ' GB';
-let data = [];
+const gb = b => b == null ? 'n/d' : (b / 1073741824).toFixed(1) + ' GB';
+const date = s => s ? new Date(s.replace(' ', 'T') + 'Z') : null; // SQLite guarda UTC
+const dt = s => s ? date(s).toLocaleString('es') : '—';
+const days = s => s ? (Date.now() - date(s)) / 864e5 : Infinity;
+const badge = s => s ? `<span class="badge b-${esc(s)}">${esc(s)}</span>` : '';
+const TYPES = ['Computador','Torre / escritorio','Todo en uno','Portátil','Servidor','Monitor','Teclado','Mouse','Auriculares','Cámara web','Impresora','Escáner','Multifuncional','Router','Switch','RouterBoard','Access point','Firewall','UPS','Teléfono IP','Proyector','Tablet','Celular','Disco externo','Otro'];
+const STATUS = ['Activo','En bodega','En reparación','Dado de baja'];
+const T_STATUS = ['Abierto','En proceso','Cerrado'], PRIORITY = ['Baja','Media','Alta'];
+const EVENT_KINDS = ['Nota','Mantenimiento','Reparación','Actualización','Préstamo'];
+const app = document.getElementById('app');
+let me = null, token = localStorage.getItem('session');
 
-async function load() {
-  let token = localStorage.getItem('token') || prompt('Token del inventario:');
-  const r = await fetch('/api/machines', { headers: { 'x-token': token || '' } });
-  if (r.status === 401) { localStorage.removeItem('token'); msg.textContent = 'Token inválido. Recargue la página.'; return; }
-  localStorage.setItem('token', token);
-  data = await r.json();
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api' + path, { method, body: body && JSON.stringify(body),
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' } });
+  if (r.status === 401 && path !== '/login') { token = null; localStorage.removeItem('session'); showLogin(); throw new Error('Sesión vencida'); }
+  if (!r.ok) throw new Error({ 400:'Datos inválidos o incompletos', 401:'Usuario o contraseña incorrectos', 403:'No tiene permiso',
+    404:'No encontrado', 409:'Ya existe un registro con ese código, serial, nombre de equipo o usuario' }[r.status] || 'Error ' + r.status);
+  return r.status === 204 || r.status === 201 ? null : r.json();
+}
+
+function showLogin() {
+  app.innerHTML = `<div class="login"><form class="card" id="lf">
+    <h1>Inventario de equipos</h1>
+    <label>Usuario<input name="username" autocomplete="username" required autofocus></label>
+    <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Ingresar</button><p class="err" role="alert"></p></form></div>`;
+  const f = document.getElementById('lf');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try { token = (await api('/login', 'POST', Object.fromEntries(new FormData(f)))).token; localStorage.setItem('session', token); start(); }
+    catch (x) { f.querySelector('.err').textContent = x.message; }
+  };
+}
+
+async function start() {
+  if (!token) return showLogin();
+  me = await api('/me');
+  const links = me.role === 'admin'
+    ? [['#/', 'Tablero'], ['#/equipos', 'Equipos'], ['#/tickets', 'Tickets'], ['#/usuarios', 'Usuarios']]
+    : [['#/equipos', 'Mis equipos'], ['#/tickets', 'Mis tickets']];
+  app.innerHTML = `<div class="layout"><nav aria-label="Principal"><div class="logo">📦 Inventario TI</div>
+    ${links.map(([h, t]) => `<a href="${h}">${t}</a>`).join('')}
+    <div class="foot">${esc(me.name)}<br><small>${esc(me.role)}</small>
+    <button id="pw">Cambiar contraseña</button><button id="out">Salir</button></div></nav>
+    <main id="main" tabindex="-1"></main></div>`;
+  document.getElementById('out').onclick = async () => { await api('/logout', 'POST').catch(() => {}); token = null; localStorage.removeItem('session'); showLogin(); };
+  document.getElementById('pw').onclick = () => openForm('Cambiar contraseña', [{ name:'password', label:'Nueva contraseña (mínimo 8)', type:'password', req:1 }], {},
+    o => api('/users/' + me.id, 'PUT', o));
+  route();
+}
+
+// ---- formularios genéricos en <dialog> ----
+const opt = (o, v) => { const [val, lab] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(val)}" ${String(val) === String(v ?? '') ? 'selected' : ''}>${esc(lab)}</option>`; };
+function field(f, v) {
+  const a = `name="${f.name}" ${f.req ? 'required' : ''}`;
+  const input = f.opts ? `<select ${a}>${f.blank ? '<option value="">—</option>' : ''}${f.opts.map(o => opt(o, v)).join('')}</select>`
+    : f.type === 'textarea' ? `<textarea ${a} rows="3">${esc(v)}</textarea>`
+    : `<input ${a} type="${f.type || 'text'}" value="${esc(v)}" ${f.type === 'password' ? 'minlength="8" autocomplete="new-password"' : ''}>`;
+  return `<label class="${f.wide || f.type === 'textarea' ? 'wide' : ''}">${esc(f.label)}${input}</label>`;
+}
+function openForm(title, fields, values, onSave) {
+  const d = document.createElement('dialog');
+  d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><div class="grid">${fields.map(f => field(f, values[f.name])).join('')}</div>
+    <p class="err" role="alert"></p><footer><button value="cancel" formnovalidate>Cancelar</button><button value="ok" class="primary">Guardar</button></footer></form>`;
+  document.body.append(d);
+  const form = d.querySelector('form');
+  form.onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const o = Object.fromEntries(new FormData(form));
+    for (const f of fields) if (f.num) o[f.name] = o[f.name] ? +o[f.name] : null;
+    try { await onSave(o); d.close(); route(); } catch (x) { form.querySelector('.err').textContent = x.message; }
+  };
+  d.onclose = () => d.remove();
+  d.showModal();
+}
+
+// ---- reportes ----
+const count = (list, f) => list.reduce((m, x) => { const k = f(x) || 'Sin dato'; m[k] = (m[k] || 0) + 1; return m; }, {});
+function bars(title, counts) {
+  const e = Object.entries(counts).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...e.map(x => x[1]));
+  return `<section class="card"><h3>${esc(title)}</h3>${e.length ? e.map(([k, n]) =>
+    `<div class="bar"><span title="${esc(k)}">${esc(k)}</span><div><i style="width:${n / max * 100}%"></i></div><b>${n}</b></div>`).join('')
+    : '<p class="muted">Sin datos</p>'}</section>`;
+}
+function csv(name, rows, cols) {
+  // prefijo ' evita que Excel ejecute fórmulas que lleguen en los datos
+  const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const text = [cols.map(c => q(c[1])), ...rows.map(r => cols.map(c => q(r[c[0]])))].map(l => l.join(';')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }));
+  a.download = name; a.click();
+}
+const kpi = (n, label) => `<div class="card kpi"><b>${n}</b><span>${esc(label)}</span></div>`;
+
+// ---- vistas ----
+async function dashboard(main) {
+  const [assets, tickets] = await Promise.all([api('/assets'), api('/tickets')]);
+  const live = assets.filter(a => a.status !== 'Dado de baja');
+  const stale = live.filter(a => a.hostname && days(a.last_report) > 7);
+  const warranty = live.filter(a => a.warranty_until && (d => d >= -60 && d <= 0)(days(a.warranty_until + ' 00:00:00')));
+  main.innerHTML = `<header class="top"><h1>Tablero</h1></header>
+    <div class="kpis">${kpi(live.length, 'Equipos activos')}${kpi(live.filter(a => a.assigned_to).length, 'Asignados')}
+    ${kpi(live.filter(a => !a.assigned_to).length, 'Sin asignar')}${kpi(tickets.filter(t => t.status !== 'Cerrado').length, 'Tickets abiertos')}
+    ${kpi(stale.length, 'Sin reporte del agente (+7 días)')}${kpi(warranty.length, 'Garantía vence en 60 días')}</div>
+    <div class="grid">${bars('Equipos por tipo', count(live, a => a.type))}${bars('Equipos por estado', count(assets, a => a.status))}
+    ${bars('Equipos por área', count(live, a => a.assigned_area))}${bars('Equipos por ubicación', count(live, a => a.location))}
+    ${bars('Tickets por estado', count(tickets, t => t.status))}${bars('Tickets abiertos por prioridad', count(tickets.filter(t => t.status !== 'Cerrado'), t => t.priority))}
+    ${bars('Equipos con más tickets', count(tickets, t => t.tag || t.hostname || t.type))}</div>
+    ${warranty.length || stale.length ? `<div class="grid" style="margin-top:1rem">
+      <section class="card"><h3>Garantías por vencer</h3>${warranty.map(a => `<div><a href="#/equipo/${a.id}">${esc(a.tag || a.hostname || a.type)}</a> <small>${esc(a.warranty_until)}</small></div>`).join('') || '<p class="muted">Ninguna</p>'}</section>
+      <section class="card"><h3>Sin reporte reciente del agente</h3>${stale.map(a => `<div><a href="#/equipo/${a.id}">${esc(a.hostname)}</a> <small>${dt(a.last_report)}</small></div>`).join('') || '<p class="muted">Ninguno</p>'}</section></div>` : ''}`;
+}
+
+const ASSET_COLS = [['tag','Código'],['type','Tipo'],['brand','Marca'],['model','Modelo'],['serial','Serial'],['hostname','Nombre de equipo'],
+  ['status','Estado'],['location','Ubicación'],['assigned_name','Asignado a'],['assigned_area','Área'],['purchase_date','Compra'],
+  ['warranty_until','Garantía hasta'],['open_tickets','Tickets abiertos'],['last_report','Último reporte agente']];
+
+async function assetForm(a = {}) {
+  const users = await api('/users');
+  openForm(a.id ? 'Editar equipo' : 'Nuevo equipo', [
+    { name:'type', label:'Tipo', opts:TYPES.includes(a.type) || !a.type ? TYPES : [a.type, ...TYPES], req:1 },
+    { name:'status', label:'Estado', opts:STATUS, req:1 },
+    { name:'tag', label:'Código / placa de inventario' }, { name:'serial', label:'Serial' },
+    { name:'brand', label:'Marca' }, { name:'model', label:'Modelo' },
+    { name:'hostname', label:'Nombre de equipo (para vincular el agente)' }, { name:'location', label:'Ubicación / sede' },
+    { name:'assigned_to', label:'Asignado a', opts:users.filter(u => u.active || u.id === a.assigned_to).map(u => [u.id, u.name + (u.area ? ' — ' + u.area : '')]), blank:1, num:1 },
+    { name:'purchase_date', label:'Fecha de compra', type:'date' }, { name:'warranty_until', label:'Garantía hasta', type:'date' },
+    { name:'notes', label:'Observaciones', type:'textarea' },
+  ], { status:'Activo', ...a }, async o => {
+    if (a.id) await api('/assets/' + a.id, 'PUT', o);
+    else location.hash = '#/equipo/' + (await api('/assets', 'POST', o)).id;
+  });
+}
+
+async function assetList(main) {
+  const assets = await api('/assets'), admin = me.role === 'admin';
+  main.innerHTML = `<header class="top"><h1>${admin ? 'Equipos' : 'Mis equipos'}</h1>
+    <button id="exp">Exportar CSV</button>${admin ? '<button class="primary" id="new">+ Nuevo equipo</button>' : ''}</header>
+    <div class="filters"><input id="q" type="search" placeholder="Buscar código, serial, persona, programa…" aria-label="Buscar">
+    <select id="ft" aria-label="Tipo"><option value="">Todos los tipos</option>${[...new Set(assets.map(a => a.type))].sort().map(t => opt(t)).join('')}</select>
+    <select id="fs" aria-label="Estado"><option value="">Todos los estados</option>${STATUS.map(s => opt(s)).join('')}</select></div>
+    <p class="muted" id="n" role="status"></p>
+    <div class="table"><table><thead><tr><th>Código</th><th>Tipo</th><th>Marca / modelo</th><th>Serial</th><th>Asignado a</th><th>Ubicación</th><th>Estado</th><th>Tickets</th><th>Agente</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  let list = assets;
+  const render = () => {
+    const q = main.querySelector('#q').value.toLowerCase(), t = main.querySelector('#ft').value, s = main.querySelector('#fs').value;
+    list = assets.filter(a => (!t || a.type === t) && (!s || a.status === s) && (!q || JSON.stringify(a).toLowerCase().includes(q)));
+    main.querySelector('#n').textContent = list.length + ' equipo(s)';
+    main.querySelector('#rows').innerHTML = list.map(a => `<tr class="click" data-id="${a.id}">
+      <td><a href="#/equipo/${a.id}">${esc(a.tag || a.hostname || '#' + a.id)}</a>${a.tag && a.hostname ? `<br><small>${esc(a.hostname)}</small>` : ''}</td>
+      <td>${esc(a.type)}</td><td>${esc([a.brand, a.model].filter(Boolean).join(' '))}</td><td>${esc(a.serial)}</td>
+      <td>${esc(a.assigned_name) || '<span class="muted">Sin asignar</span>'}${a.assigned_area ? `<br><small>${esc(a.assigned_area)}</small>` : ''}</td>
+      <td>${esc(a.location)}</td><td>${badge(a.status)}</td><td>${a.open_tickets ? badge('Abierto') + ' ' + a.open_tickets : ''}</td>
+      <td>${a.last_report ? `<small title="${dt(a.last_report)}">${days(a.last_report) > 7 ? '⚠ ' : ''}${dt(a.last_report).split(',')[0]}</small>` : ''}</td></tr>`).join('');
+  };
+  main.querySelectorAll('#q, #ft, #fs').forEach(e => e.oninput = render);
+  main.querySelector('#rows').onclick = e => { const tr = e.target.closest('tr'); if (tr) location.hash = '#/equipo/' + tr.dataset.id; };
+  main.querySelector('#exp').onclick = () => csv('inventario.csv', list, ASSET_COLS);
+  if (admin) main.querySelector('#new').onclick = () => assetForm();
   render();
 }
 
-function render() {
-  const q = document.getElementById('q').value.toLowerCase();
-  const list = data.filter(m => !q || JSON.stringify(m).toLowerCase().includes(q));
-  msg.textContent = list.length + ' equipo(s)';
-  rows.innerHTML = list.map(m => {
-    const temps = (m.temperatures || []).map(t => t.celsius).filter(t => t != null);
-    const progs = m.programs || [];
-    return `<tr>
-      <td>${esc(m.hostname)}</td>
-      <td>${esc(m.os)}<br><small>${esc(m.kernel)}</small></td>
-      <td>${esc(m.cpu)} (${esc(m.cpu_cores)} núcleos)</td>
-      <td>${gb(m.ram_used)} / ${gb(m.ram_total)}</td>
-      <td>${(m.disks || []).map(d => `${esc(d.mount)}: ${gb(d.free)} libres de ${gb(d.total)}`).join('<br>')}</td>
-      <td>${temps.length ? Math.max(...temps).toFixed(0) + ' °C' : 'n/d'}</td>
-      <td><details><summary>${progs.length}</summary>${progs.map(p => esc(p.name + ' ' + p.version)).join('<br>')}</details></td>
-      <td>${esc(m.updated_at)}</td>
-    </tr>`;
-  }).join('');
+function ticketForm(assetId) {
+  openForm('Nuevo ticket', [
+    { name:'title', label:'Asunto', req:1, wide:1 }, { name:'priority', label:'Prioridad', opts:PRIORITY, req:1 },
+    { name:'description', label:'Descripción del problema', type:'textarea' },
+  ], { priority:'Media' }, o => api('/tickets', 'POST', { ...o, asset_id: assetId }));
 }
 
-document.getElementById('q').addEventListener('input', render);
-load();
+async function assetDetail(main, id) {
+  const a = await api('/assets/' + id), admin = me.role === 'admin', g = a.agent;
+  const info = [['Tipo', a.type], ['Código', a.tag], ['Serial', a.serial], ['Marca', a.brand], ['Modelo', a.model], ['Nombre de equipo', a.hostname],
+    ['Estado', badge(a.status)], ['Ubicación', a.location], ['Asignado a', a.assigned_name], ['Área', a.assigned_area],
+    ['Fecha de compra', a.purchase_date], ['Garantía hasta', a.warranty_until], ['Registrado', dt(a.created_at)], ['Observaciones', a.notes]];
+  const temps = g ? (g.temperatures || []).map(t => t.celsius).filter(t => t != null) : [];
+  main.innerHTML = `<header class="top"><h1>${esc(a.type)} · ${esc(a.tag || a.hostname || '#' + a.id)}</h1>
+    <span class="noprint">${admin ? '<button id="edit">Editar</button> <button id="ev">Registrar evento</button> ' : ''}
+    <button id="tk">Nuevo ticket</button> <button onclick="print()">Imprimir hoja de vida</button></span></header>
+    <div class="stack">
+    <section class="card"><h3>Datos generales</h3><dl class="info">${info.map(([k, v]) =>
+      `<div><dt>${k}</dt><dd>${k === 'Estado' || k === 'Registrado' ? v : esc(v) || '—'}</dd></div>`).join('')}</dl></section>
+    ${g ? `<section class="card"><h3>Hardware y software (agente · ${dt(a.last_report)})</h3><dl class="info">
+      <div><dt>Sistema operativo</dt><dd>${esc(g.os)}<br><small>${esc(g.kernel)}</small></dd></div>
+      <div><dt>CPU</dt><dd>${esc(g.cpu)} (${esc(g.cpu_cores)} núcleos)</dd></div>
+      <div><dt>RAM</dt><dd>${gb(g.ram_used)} usados de ${gb(g.ram_total)}</dd></div>
+      <div><dt>Temperatura máx.</dt><dd>${temps.length ? Math.max(...temps).toFixed(0) + ' °C' : 'n/d'}</dd></div>
+      <div><dt>Discos</dt><dd>${(g.disks || []).map(d => `${esc(d.mount)}: ${gb(d.free)} libres de ${gb(d.total)}`).join('<br>')}</dd></div></dl>
+      <details style="margin-top:.8rem"><summary>Programas instalados (${(g.programs || []).length})</summary>
+      <p>${(g.programs || []).map(p => esc(p.name + ' ' + p.version)).join('<br>')}</p></details></section>` : ''}
+    <section class="card"><h3>Tickets</h3>${a.tickets.length ? `<table><thead><tr><th>#</th><th>Asunto</th><th>Prioridad</th><th>Estado</th><th>Abierto</th><th>Solución</th></tr></thead><tbody>
+      ${a.tickets.map(t => `<tr><td>${t.id}</td><td>${esc(t.title)}<br><small>${esc(t.description)}</small></td><td>${badge(t.priority)}</td><td>${badge(t.status)}</td><td>${dt(t.created_at)}</td><td>${esc(t.resolution)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="muted">Sin tickets</p>'}</section>
+    <section class="card"><h3>Hoja de vida</h3><ul class="timeline">
+      ${a.events.map(e => `<li><b>${esc(e.kind)}</b> · <small>${dt(e.created_at)}${e.user_name ? ' · ' + esc(e.user_name) : ''}</small><br>${esc(e.text)}</li>`).join('')}
+      <li><b>Alta</b> · <small>${dt(a.created_at)}</small><br>${a.events.some(e => e.kind === 'Alta') ? 'Creación del registro' : 'Detectado por el agente'}</li></ul></section></div>`;
+  main.querySelector('#tk').onclick = () => ticketForm(a.id);
+  if (admin) {
+    main.querySelector('#edit').onclick = () => assetForm(a);
+    main.querySelector('#ev').onclick = () => openForm('Registrar evento en la hoja de vida', [
+      { name:'kind', label:'Tipo de evento', opts:EVENT_KINDS, req:1 }, { name:'text', label:'Detalle', type:'textarea', req:1 },
+    ], {}, o => api(`/assets/${a.id}/events`, 'POST', o));
+  }
+}
+
+async function ticketList(main) {
+  const admin = me.role === 'admin';
+  const [tickets, users, assets] = await Promise.all([api('/tickets'), admin ? api('/users') : [], admin ? [] : api('/assets')]);
+  main.innerHTML = `<header class="top"><h1>${admin ? 'Tickets' : 'Mis tickets'}</h1><button id="exp">Exportar CSV</button>
+    ${!admin && assets.length ? '<button class="primary" id="new">+ Nuevo ticket</button>' : ''}</header>
+    <div class="filters"><input id="q" type="search" placeholder="Buscar…" aria-label="Buscar">
+    <select id="fs" aria-label="Estado"><option value="">Todos los estados</option>${T_STATUS.map(s => opt(s)).join('')}</select></div>
+    <div class="table"><table><thead><tr><th>#</th><th>Equipo</th><th>Asunto</th><th>Prioridad</th><th>Estado</th><th>Creado por</th><th>Técnico</th><th>Abierto</th><th>Cerrado</th></tr></thead><tbody id="rows"></tbody></table></div>
+    ${admin ? '<p class="muted">Haga clic en un ticket para atenderlo.</p>' : ''}`;
+  let list = tickets;
+  const render = () => {
+    const q = main.querySelector('#q').value.toLowerCase(), s = main.querySelector('#fs').value;
+    list = tickets.filter(t => (!s || t.status === s) && (!q || JSON.stringify(t).toLowerCase().includes(q)));
+    main.querySelector('#rows').innerHTML = list.map(t => `<tr class="${admin ? 'click' : ''}" data-id="${t.id}"><td>${t.id}</td>
+      <td><a href="#/equipo/${t.asset_id}">${esc(t.tag || t.hostname || t.type)}</a><br><small>${esc(t.type)}</small></td>
+      <td>${esc(t.title)}<br><small>${esc(t.description)}</small>${t.resolution ? `<br><small>✔ ${esc(t.resolution)}</small>` : ''}</td>
+      <td>${badge(t.priority)}</td><td>${badge(t.status)}</td><td>${esc(t.created_name)}</td><td>${esc(t.assigned_name)}</td>
+      <td>${dt(t.created_at)}</td><td>${dt(t.closed_at)}</td></tr>`).join('');
+  };
+  main.querySelectorAll('#q, #fs').forEach(e => e.oninput = render);
+  main.querySelector('#exp').onclick = () => csv('tickets.csv', list, [['id','#'],['tag','Equipo'],['type','Tipo'],['title','Asunto'],['description','Descripción'],
+    ['priority','Prioridad'],['status','Estado'],['created_name','Creado por'],['assigned_name','Técnico'],['resolution','Solución'],['created_at','Abierto'],['closed_at','Cerrado']]);
+  if (!admin && assets.length) main.querySelector('#new').onclick = () => openForm('Nuevo ticket', [
+    { name:'asset_id', label:'Equipo', opts:assets.map(a => [a.id, `${a.type} · ${a.tag || a.hostname || a.serial || '#' + a.id}`]), req:1, num:1, wide:1 },
+    { name:'title', label:'Asunto', req:1, wide:1 }, { name:'priority', label:'Prioridad', opts:PRIORITY, req:1 },
+    { name:'description', label:'Descripción del problema', type:'textarea' },
+  ], { priority:'Media' }, o => api('/tickets', 'POST', o));
+  if (admin) main.querySelector('#rows').onclick = e => {
+    if (e.target.closest('a')) return;
+    const t = tickets.find(t => t.id == e.target.closest('tr')?.dataset.id);
+    if (t) openForm(`Ticket #${t.id}: ${t.title}`, [
+      { name:'status', label:'Estado', opts:T_STATUS, req:1 }, { name:'priority', label:'Prioridad', opts:PRIORITY, req:1 },
+      { name:'assigned_to', label:'Técnico responsable', opts:users.filter(u => u.role === 'admin' && u.active).map(u => [u.id, u.name]), blank:1, num:1 },
+      { name:'resolution', label:'Solución / seguimiento', type:'textarea' },
+    ], t, o => api('/tickets/' + t.id, 'PUT', o));
+  };
+  render();
+}
+
+async function userList(main) {
+  const users = await api('/users');
+  const form = (u = {}) => openForm(u.id ? 'Editar usuario' : 'Nuevo usuario', [
+    { name:'name', label:'Nombre completo', req:1 }, ...(u.id ? [] : [{ name:'username', label:'Usuario (para ingresar)', req:1 }]),
+    { name:'email', label:'Correo', type:'email' }, { name:'area', label:'Área / dependencia' },
+    { name:'role', label:'Rol', opts:[['usuario', 'Usuario (ve sus equipos y abre tickets)'], ['admin', 'Administrador / técnico']], req:1 },
+    { name:'active', label:'Estado', opts:[['1', 'Activo'], ['', 'Inactivo']] },
+    { name:'password', label:u.id ? 'Nueva contraseña (opcional)' : 'Contraseña inicial', type:'password', req:!u.id },
+  ], { role:'usuario', ...u, active: u.active === 0 ? '' : '1' }, o => { o.active = !!o.active; return api(u.id ? '/users/' + u.id : '/users', u.id ? 'PUT' : 'POST', o); });
+  main.innerHTML = `<header class="top"><h1>Usuarios</h1><button class="primary" id="new">+ Nuevo usuario</button></header>
+    <div class="table"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Correo</th><th>Área</th><th>Rol</th><th>Equipos asignados</th><th>Estado</th></tr></thead><tbody>
+    ${users.map(u => `<tr class="click" data-id="${u.id}"><td>${esc(u.name)}</td><td>${esc(u.username)}</td><td>${esc(u.email)}</td><td>${esc(u.area)}</td>
+      <td>${u.role === 'admin' ? 'Administrador' : 'Usuario'}</td><td>${u.assets}</td><td>${u.active ? badge('Activo') : badge('Inactivo')}</td></tr>`).join('')}</tbody></table></div>`;
+  main.querySelector('#new').onclick = () => form();
+  main.querySelector('tbody').onclick = e => { const u = users.find(u => u.id == e.target.closest('tr')?.dataset.id); if (u) form(u); };
+}
+
+async function route() {
+  const main = document.getElementById('main');
+  if (!main) return;
+  const [, view, id] = location.hash.split('/');
+  const admin = me.role === 'admin';
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#/' + (view === 'equipo' ? 'equipos' : view || '')));
+  try {
+    if (view === 'equipo') await assetDetail(main, id);
+    else if (view === 'tickets') await ticketList(main);
+    else if (view === 'usuarios' && admin) await userList(main);
+    else if (view === 'equipos' || !admin) await assetList(main);
+    else await dashboard(main);
+  } catch (x) { main.innerHTML = `<p class="err" role="alert">${esc(x.message)}</p>`; }
+}
+
+addEventListener('hashchange', route);
+start().catch(() => showLogin());
 </script>
 </body>
 </html>

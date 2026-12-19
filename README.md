@@ -8,7 +8,14 @@ Un **agente** escrito en Rust se ejecuta en cada equipo y recolecta:
 - temperatura,
 - programas instalados.
 
-El agente envía estos datos a un **servidor central**. El servidor también está escrito en Rust, guarda la información en SQLite y sirve un panel web.
+El agente envía estos datos a un **servidor central**. El servidor también está escrito en Rust, guarda la información en SQLite y sirve un panel web con:
+
+- **Usuarios** con contraseña y dos roles: *administrador/técnico* (todo) y *usuario* (ve sus equipos y abre tickets).
+- **Inventario de cualquier equipo**, también los que el agente no escanea: monitores, mouse, teclados, auriculares, impresoras, escáneres, routers, switches, RouterBoard, UPS, etc. Los computadores que reporta el agente aparecen solos como tipo *Computador*; edítalos para poner tipo (torre, portátil, servidor…), código, serial y responsable.
+- **Asignación** de equipos a usuarios, con área y ubicación.
+- **Hoja de vida** por equipo: alta, cambios de responsable/estado/ubicación, mantenimientos, reparaciones y tickets, con fecha y autor. Se puede imprimir.
+- **Tickets** por equipo, con prioridad, técnico y solución.
+- **Tablero** con gráficos (por tipo, estado, área, ubicación, tickets), garantías por vencer, equipos sin reportar, y exportación a CSV.
 
 ```
 [agente en cada PC] --HTTP(S) + token--> [inventario-server] --> inventario.db (SQLite)
@@ -22,7 +29,7 @@ El agente envía estos datos a un **servidor central**. El servidor también est
 | Servidor | `server/` → `inventario-server(.exe)` | API, base de datos y panel web. Es un solo binario |
 | Panel | `server/index.html` | Va incluido dentro del binario del servidor; no se despliega aparte |
 
-El servidor guarda **el último reporte de cada equipo**, identificado por su nombre de equipo. No guarda historial.
+Del agente se guarda **el último reporte de cada equipo**, identificado por su nombre de equipo (sin distinguir mayúsculas). El historial de la hoja de vida lo forman los cambios hechos en el panel, no los reportes.
 
 ---
 
@@ -52,7 +59,8 @@ Todo se configura con variables de entorno.
 
 | Variable | Dónde | Obligatoria | Descripción |
 |---|---|---|---|
-| `INVENTARIO_TOKEN` | servidor y agentes | sí | Secreto compartido. Los agentes lo envían al reportar y el panel lo pide al abrirse |
+| `INVENTARIO_TOKEN` | servidor y agentes | sí | Secreto compartido que los agentes envían al reportar. El panel **no** lo usa |
+| `ADMIN_PASSWORD` | servidor | solo el primer arranque | Contraseña (mínimo 8 caracteres) del usuario `admin`, que se crea si no hay ningún administrador activo. Después puedes quitarla |
 | `BIND` | servidor | no | Dirección y puerto donde escucha el servidor. Por defecto `0.0.0.0:8080` |
 
 Genera un token largo y aleatorio:
@@ -77,6 +85,7 @@ sudo install -m 755 target/release/inventario-server /usr/local/bin/
 # 2. Guardar el token en un archivo que solo pueda leer root
 echo "INVENTARIO_TOKEN=PEGA_AQUI_EL_TOKEN" | sudo tee /etc/inventario.env
 echo "BIND=127.0.0.1:8080" | sudo tee -a /etc/inventario.env
+echo "ADMIN_PASSWORD=UNA_CONTRASEÑA_LARGA" | sudo tee -a /etc/inventario.env   # solo para el primer arranque
 sudo chmod 600 /etc/inventario.env
 ```
 
@@ -122,6 +131,7 @@ Copy-Item target\release\inventario-server.exe C:\Inventario\
 cd /d C:\Inventario
 set INVENTARIO_TOKEN=PEGA_AQUI_EL_TOKEN
 set BIND=0.0.0.0:8080
+set ADMIN_PASSWORD=UNA_CONTRASEÑA_LARGA
 inventario-server.exe
 '@ | Out-File -Encoding ascii C:\Inventario\servidor.cmd
 icacls C:\Inventario /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administradores:(OI)(CI)F"
@@ -191,7 +201,7 @@ En Linux, la lista de programas se obtiene de `dpkg` (Debian/Ubuntu) o de `rpm` 
 
 ### Verificar
 
-Al terminar, el agente imprime `inventario enviado`, o muestra el error y termina con código 1. Abre `https://inventario.tuempresa.com`, pega el token y el equipo debe aparecer en la lista.
+Al terminar, el agente imprime `inventario enviado`, o muestra el error y termina con código 1. Abre `https://inventario.tuempresa.com`, entra con `admin` y la contraseña de `ADMIN_PASSWORD`, y el equipo debe aparecer en **Equipos**. Cambia la contraseña desde el menú y crea los demás usuarios en **Usuarios**.
 
 ---
 
@@ -217,14 +227,20 @@ Prográmalo en cron. **No copies el archivo con `cp` mientras el servidor escrib
 
 1. Cambia el token en `/etc/inventario.env` y reinicia el servidor.
 2. Actualiza `agente.cmd` en todos los equipos. Hasta que lo hagas, esos equipos reciben `401` y no reportan.
-3. En el navegador, el panel vuelve a pedir el token por su cuenta cuando el guardado ya no sirve.
+
+El panel no usa el token: sus usuarios no se ven afectados.
 
 ### Dar de baja un equipo
 
-No hay botón para esto en el panel. Bórralo directamente en la base de datos:
+Edítalo y pon el estado **Dado de baja**. No se borra, para conservar su hoja de vida. Los usuarios tampoco se borran: se marcan como inactivos y ya no pueden entrar.
+
+### Olvidé la contraseña de admin
+
+Otro administrador puede ponerle una nueva desde **Usuarios**. Si no queda ninguno, cambia el nombre de los administradores bloqueados y reinicia con `ADMIN_PASSWORD`: el servidor crea un `admin` nuevo cuando no hay ningún administrador activo. Todo lo demás se conserva.
 
 ```bash
-sudo -u inventario sqlite3 /var/lib/inventario/inventario.db "DELETE FROM machines WHERE hostname='PC-VIEJA';"
+sudo -u inventario sqlite3 /var/lib/inventario/inventario.db "UPDATE users SET username = username || '-bloqueado', active = 0 WHERE role = 'admin';"
+sudo systemctl restart inventario
 ```
 
 ## 8. Solución de problemas
@@ -241,6 +257,7 @@ sudo -u inventario sqlite3 /var/lib/inventario/inventario.db "DELETE FROM machin
 
 ## 9. Seguridad
 
-- **Todos los agentes y el panel comparten un solo token.** Quien lo tenga puede leer todo el inventario y enviar reportes falsos. Guárdalo solo en archivos con permisos restringidos, como en los ejemplos.
+- **Todos los agentes comparten un solo token.** Quien lo tenga puede enviar reportes falsos (no puede leer el inventario). Guárdalo solo en archivos con permisos restringidos, como en los ejemplos.
 - **Sin HTTPS, el token viaja en texto plano.** Fuera de una LAN de confianza, usa siempre HTTPS (sección 5).
-- **El navegador guarda el token en `localStorage`.** No abras el panel en equipos compartidos.
+- **Contraseñas** guardadas con Argon2. Las sesiones duran 7 días y se guardan en `localStorage` del navegador: usa **Salir** en equipos compartidos.
+- No hay límite de intentos de inicio de sesión: no expongas el panel a Internet sin HTTPS y contraseñas largas.
