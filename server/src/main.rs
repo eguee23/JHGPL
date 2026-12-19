@@ -204,6 +204,9 @@ async fn report(State(app): S, h: HeaderMap, Json(body): Json<Value>) -> R<Statu
         (host, body.to_string()),
     )?;
     db.execute(BACKFILL, [])?;
+    // Solo rellena lo vacío: lo que el administrador escribió a mano manda.
+    db.execute("UPDATE assets SET brand = COALESCE(brand, ?2), model = COALESCE(model, ?3), serial = COALESCE(serial, ?4)
+        WHERE hostname = ?1", (host, s(&body, "brand"), s(&body, "model"), s(&body, "serial")))?;
     Ok(StatusCode::NO_CONTENT)
 }
 

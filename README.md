@@ -1,6 +1,7 @@
 # Inventario de equipos de cómputo
 
 Un **agente** escrito en Rust se ejecuta en cada equipo y recolecta:
+- marca, modelo y serial (en Linux solo como root; en macOS no),
 - sistema operativo,
 - CPU,
 - RAM,
