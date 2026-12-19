@@ -36,6 +36,7 @@ fn collect() -> Value {
         "disks": disks,
         "temperatures": temps,
         "programs": programs(),
+        "security": security(),
     })
 }
 
@@ -88,6 +89,31 @@ fn hardware_id() -> [Option<String>; 3] {
     // product_serial solo lo puede leer root; el agente corre como root en cron
     ["sys_vendor", "product_name", "product_serial"]
         .map(|f| std::fs::read_to_string(format!("/sys/class/dmi/id/{f}")).ok().and_then(|s| clean(&s)))
+}
+
+// Estado de protección para el tablero. Cada dato que Windows no entregue simplemente no se envía.
+// admins excluye la cuenta Administrador integrada (-500) y Admins. del dominio (-512).
+#[cfg(windows)]
+fn security() -> Value {
+    let script = r#"$s = @{}
+try { $m = Get-MpComputerStatus -ErrorAction Stop; $s.defender = [bool]$m.RealTimeProtectionEnabled; $s.tamper = [bool]$m.IsTamperProtected } catch {}
+try { $s.cfa = (Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess -eq 1 } catch {}
+try { $s.antivirus = @(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct -ErrorAction Stop | ForEach-Object { $_.displayName }) } catch {}
+try { $s.admins = @(Get-LocalGroupMember -SID S-1-5-32-544 -ErrorAction Stop | Where-Object { $_.SID.Value -notmatch '-(500|512)$' } | ForEach-Object { $_.Name }) } catch {}
+try { $s.last_update = (Get-HotFix -ErrorAction Stop | Where-Object InstalledOn | Sort-Object InstalledOn -Descending | Select-Object -First 1).InstalledOn.ToString('yyyy-MM-dd') } catch {}
+$s | ConvertTo-Json -Compress"#;
+    std::process::Command::new("powershell")
+        .args(["-NoProfile", "-Command", script])
+        .output()
+        .ok()
+        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
+        .unwrap_or(Value::Null)
+}
+
+// shortcut: en Linux/macOS no se reporta el estado de seguridad, agregar si se necesita.
+#[cfg(not(windows))]
+fn security() -> Value {
+    Value::Null
 }
 
 // sysinfo no lee temperaturas en Windows; WMI (MSAcpi_ThermalZoneTemperature) sí, pero requiere administrador/SYSTEM.
@@ -171,5 +197,7 @@ mod tests {
         assert!(r["ram_total"].as_u64().unwrap() > 0);
         assert!(!r["disks"].as_array().unwrap().is_empty());
         assert!(!r["programs"].as_array().unwrap().is_empty());
+        #[cfg(windows)]
+        assert!(r["security"]["defender"].is_boolean(), "security: {}", r["security"]);
     }
 }

@@ -16,6 +16,8 @@ El agente envía estos datos a un **servidor central**. El servidor también est
 - **Asignación** de equipos a usuarios, con área y ubicación.
 - **Hoja de vida** por equipo: alta, cambios de responsable/estado/ubicación, mantenimientos, reparaciones y tickets, con fecha y autor. Se puede imprimir.
 - **Tickets** por equipo, con prioridad, técnico y solución.
+- **Alertas de seguridad** (solo Windows): equipos sin antivirus activo, con la protección contra alteraciones o el acceso controlado a carpetas apagados, con usuarios administradores, o sin actualizaciones en más de 45 días. Son avisos: el agente **no bloquea** nada (para bloquear, usa las protecciones de Windows/Defender).
+- **Programas nuevos:** cada reporte se compara con el anterior y los programas que aparecen quedan en la hoja de vida y en el tablero (últimos 30 días).
 - **Tablero** con gráficos (por tipo, estado, área, ubicación, tickets), garantías por vencer, equipos sin reportar, y exportación a CSV.
 
 ```

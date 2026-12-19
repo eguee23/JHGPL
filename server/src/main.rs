@@ -75,6 +75,7 @@ const ASSET_STATUS: [&str; 4] = ["Activo", "En bodega", "En reparación", "Dado 
 const TICKET_STATUS: [&str; 3] = ["Abierto", "En proceso", "Cerrado"];
 const PRIORITY: [&str; 3] = ["Baja", "Media", "Alta"];
 const ASSET_SELECT: &str = "SELECT a.*, u.name AS assigned_name, u.area AS assigned_area, m.updated_at AS last_report,
+    json_extract(m.data, '$.security') AS security,
     (SELECT COUNT(*) FROM tickets t WHERE t.asset_id = a.id AND t.status != 'Cerrado') AS open_tickets
     FROM assets a LEFT JOIN users u ON u.id = a.assigned_to LEFT JOIN machines m ON a.hostname = m.hostname";
 
@@ -188,6 +189,22 @@ fn changes(old: &Value, new: &Value) -> Vec<String> {
 
 // ---- agente ----
 
+/// Programas (por nombre) que están en el reporte nuevo y no estaban en el anterior.
+/// Sin reporte anterior, o si el anterior no traía programas, no se marca nada como nuevo.
+fn new_programs(old: &Value, new: &Value) -> Vec<String> {
+    let names = |v: &Value| -> Vec<String> {
+        v["programs"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str().map(String::from)).collect()
+    };
+    let before = names(old);
+    if before.is_empty() {
+        return Vec::new();
+    }
+    new["programs"].as_array().into_iter().flatten()
+        .filter(|p| p["name"].as_str().is_some_and(|n| !before.iter().any(|b| b == n)))
+        .map(|p| format!("{} {}", p["name"].as_str().unwrap_or(""), p["version"].as_str().unwrap_or("")).trim().to_string())
+        .collect()
+}
+
 fn valid_hostname(v: &Value) -> Option<&str> {
     v["hostname"].as_str().filter(|h| !h.is_empty() && h.len() <= 255)
 }
@@ -198,6 +215,11 @@ async fn report(State(app): S, h: HeaderMap, Json(body): Json<Value>) -> R<Statu
     }
     let host = valid_hostname(&body).ok_or(BAD)?;
     let db = app.db.lock().unwrap();
+    let old: Value = db
+        .query_row("SELECT data FROM machines WHERE hostname = ?1", [host], |r| r.get::<_, String>(0))
+        .optional()?
+        .and_then(|d| serde_json::from_str(&d).ok())
+        .unwrap_or(Value::Null);
     db.execute(
         "INSERT INTO machines (hostname, data) VALUES (?1, ?2)
          ON CONFLICT(hostname) DO UPDATE SET data = excluded.data, updated_at = CURRENT_TIMESTAMP",
@@ -207,6 +229,13 @@ async fn report(State(app): S, h: HeaderMap, Json(body): Json<Value>) -> R<Statu
     // Solo rellena lo vacío: lo que el administrador escribió a mano manda.
     db.execute("UPDATE assets SET brand = COALESCE(brand, ?2), model = COALESCE(model, ?3), serial = COALESCE(serial, ?4)
         WHERE hostname = ?1", (host, s(&body, "brand"), s(&body, "model"), s(&body, "serial")))?;
+    let added = new_programs(&old, &body);
+    if !added.is_empty() {
+        let id: i64 = db.query_row("SELECT id FROM assets WHERE hostname = ?1", [host], |r| r.get(0))?;
+        for p in added {
+            db.execute("INSERT INTO events (asset_id, kind, text) VALUES (?1, 'Software', ?2)", (id, format!("Programa nuevo: {p}")))?;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -362,6 +391,13 @@ async fn create_event(State(app): S, h: HeaderMap, Path(id): Path<i64>, Json(b):
     Ok(StatusCode::CREATED)
 }
 
+async fn software(State(app): S, h: HeaderMap) -> R<Json<Value>> {
+    let db = app.db.lock().unwrap();
+    admin(&db, &h)?;
+    Ok(Json(query(&db, "SELECT e.text, e.created_at, a.id AS asset_id, a.tag, a.hostname FROM events e JOIN assets a ON a.id = e.asset_id
+        WHERE e.kind = 'Software' AND e.created_at > datetime('now', '-30 days') ORDER BY e.id DESC LIMIT 200", [])?.into()))
+}
+
 // ---- tickets ----
 
 async fn tickets(State(app): S, h: HeaderMap) -> R<Json<Value>> {
@@ -433,6 +469,7 @@ async fn main() {
         .route("/api/assets", get(assets).post(create_asset))
         .route("/api/assets/{id}", get(asset).put(update_asset))
         .route("/api/assets/{id}/events", post(create_event))
+        .route("/api/software", get(software))
         .route("/api/tickets", get(tickets).post(create_ticket))
         .route("/api/tickets/{id}", put(update_ticket))
         .with_state(app);
@@ -482,6 +519,11 @@ mod tests {
         let old = json!({"assigned_name": null, "status": "Activo", "location": "Bodega"});
         let new = json!({"assigned_name": "Ana", "status": "Activo", "location": "Bodega"});
         assert_eq!(changes(&old, &new), vec!["Asignado a: — → Ana"]);
+
+        let p = |names: &[&str]| json!({"programs": names.iter().map(|n| json!({"name": n, "version": "1"})).collect::<Vec<_>>()});
+        assert_eq!(new_programs(&p(&["Chrome", "Zoom"]), &p(&["Chrome", "Zoom", "AnyDesk"])), vec!["AnyDesk 1"]);
+        assert!(new_programs(&Value::Null, &p(&["Chrome"])).is_empty(), "primer reporte: nada es nuevo");
+        assert!(new_programs(&p(&["Chrome"]), &p(&[])).is_empty());
 
         assert!(asset_params(&json!({"type": "Mouse", "status": "Roto"})).is_err());
         let p = asset_params(&json!({"type": " Mouse ", "status": "Activo", "assigned_to": 1, "tag": ""})).unwrap();

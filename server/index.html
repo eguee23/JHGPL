@@ -166,22 +166,43 @@ function csv(name, rows, cols) {
   a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }));
   a.download = name; a.click();
 }
+// Problemas de seguridad que reporta el agente: [tipo, detalle]. Un dato que no llegó no se cuenta como problema.
+function issues(sec) {
+  if (typeof sec === 'string') sec = JSON.parse(sec);
+  if (!sec) return [];
+  const otherAv = (sec.antivirus || []).filter(n => !/defender/i.test(n));
+  return [
+    sec.defender === false && !otherAv.length && ['Sin antivirus activo', 'Defender apagado y sin otro antivirus'],
+    sec.defender && sec.tamper === false && ['Protección contra alteraciones apagada', 'Defender puede ser desactivado por un programa'],
+    sec.cfa === false && ['Acceso controlado a carpetas apagado', 'Protección anti-ransomware de Defender'],
+    sec.admins?.length && ['Usuarios administradores', sec.admins.join(', ')],
+    sec.last_update && days(sec.last_update + ' 00:00:00') > 45 && ['Sin actualizaciones de Windows (+45 días)', 'Última: ' + sec.last_update],
+  ].filter(Boolean);
+}
 const kpi = (n, label) => `<div class="card kpi"><b>${n}</b><span>${esc(label)}</span></div>`;
 
 // ---- vistas ----
 async function dashboard(main) {
-  const [assets, tickets] = await Promise.all([api('/assets'), api('/tickets')]);
+  const [assets, tickets, software] = await Promise.all([api('/assets'), api('/tickets'), api('/software')]);
   const live = assets.filter(a => a.status !== 'Dado de baja');
   const stale = live.filter(a => a.hostname && days(a.last_report) > 7);
+  const risky = live.map(a => [a, issues(a.security)]).filter(([, i]) => i.length);
   const warranty = live.filter(a => a.warranty_until && (d => d >= -60 && d <= 0)(days(a.warranty_until + ' 00:00:00')));
   main.innerHTML = `<header class="top"><h1>Tablero</h1></header>
     <div class="kpis">${kpi(live.length, 'Equipos activos')}${kpi(live.filter(a => a.assigned_to).length, 'Asignados')}
     ${kpi(live.filter(a => !a.assigned_to).length, 'Sin asignar')}${kpi(tickets.filter(t => t.status !== 'Cerrado').length, 'Tickets abiertos')}
-    ${kpi(stale.length, 'Sin reporte del agente (+7 días)')}${kpi(warranty.length, 'Garantía vence en 60 días')}</div>
+    ${kpi(stale.length, 'Sin reporte del agente (+7 días)')}${kpi(warranty.length, 'Garantía vence en 60 días')}
+    ${kpi(risky.length, 'Equipos con alertas de seguridad')}${kpi(software.length, 'Programas nuevos (30 días)')}</div>
     <div class="grid">${bars('Equipos por tipo', count(live, a => a.type))}${bars('Equipos por estado', count(assets, a => a.status))}
     ${bars('Equipos por área', count(live, a => a.assigned_area))}${bars('Equipos por ubicación', count(live, a => a.location))}
     ${bars('Tickets por estado', count(tickets, t => t.status))}${bars('Tickets abiertos por prioridad', count(tickets.filter(t => t.status !== 'Cerrado'), t => t.priority))}
-    ${bars('Equipos con más tickets', count(tickets, t => t.tag || t.hostname || t.type))}</div>
+    ${bars('Equipos con más tickets', count(tickets, t => t.tag || t.hostname || t.type))}
+    ${bars('Alertas de seguridad', count(risky.flatMap(([, i]) => i), i => i[0]))}</div>
+    <div class="grid" style="margin-top:1rem">
+      <section class="card"><h3>Equipos con alertas de seguridad</h3>${risky.map(([a, i]) => `<div style="margin-bottom:.6rem"><a href="#/equipo/${a.id}">${esc(a.tag || a.hostname)}</a>
+        ${i.map(([k, d]) => `<br><small>⚠ ${esc(k)}: ${esc(d)}</small>`).join('')}</div>`).join('') || '<p class="muted">Ninguno</p>'}</section>
+      <section class="card"><h3>Programas instalados en los últimos 30 días</h3>${software.map(e => `<div><a href="#/equipo/${e.asset_id}">${esc(e.tag || e.hostname)}</a>
+        ${esc(e.text.replace('Programa nuevo: ', ''))} <small>${dt(e.created_at)}</small></div>`).join('') || '<p class="muted">Ninguno</p>'}</section></div>
     ${warranty.length || stale.length ? `<div class="grid" style="margin-top:1rem">
       <section class="card"><h3>Garantías por vencer</h3>${warranty.map(a => `<div><a href="#/equipo/${a.id}">${esc(a.tag || a.hostname || a.type)}</a> <small>${esc(a.warranty_until)}</small></div>`).join('') || '<p class="muted">Ninguna</p>'}</section>
       <section class="card"><h3>Sin reporte reciente del agente</h3>${stale.map(a => `<div><a href="#/equipo/${a.id}">${esc(a.hostname)}</a> <small>${dt(a.last_report)}</small></div>`).join('') || '<p class="muted">Ninguno</p>'}</section></div>` : ''}`;
@@ -260,6 +281,8 @@ async function assetDetail(main, id) {
       <div><dt>CPU</dt><dd>${esc(g.cpu)} (${esc(g.cpu_cores)} núcleos)</dd></div>
       <div><dt>RAM</dt><dd>${gb(g.ram_used)} usados de ${gb(g.ram_total)}</dd></div>
       <div><dt>Temperatura máx.</dt><dd>${temps.length ? Math.max(...temps).toFixed(0) + ' °C' : 'n/d'}</dd></div>
+      <div><dt>Seguridad</dt><dd>${g.security ? (issues(g.security).map(([k, d]) => `⚠ ${esc(k)}<br><small>${esc(d)}</small>`).join('<br>') || '✔ Sin alertas')
+        + `<br><small>Antivirus: ${esc((g.security.antivirus || []).join(', ') || 'n/d')} · Última actualización: ${esc(g.security.last_update || 'n/d')}</small>` : 'n/d'}</dd></div>
       <div><dt>Discos</dt><dd>${(g.disks || []).map(d => `${esc(d.mount)}: ${gb(d.free)} libres de ${gb(d.total)}`).join('<br>')}</dd></div></dl>
       <details style="margin-top:.8rem"><summary>Programas instalados (${(g.programs || []).length})</summary>
       <p>${(g.programs || []).map(p => esc(p.name + ' ' + p.version)).join('<br>')}</p></details></section>` : ''}
