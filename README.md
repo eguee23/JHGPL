@@ -42,6 +42,7 @@ Del agente se guarda **el último reporte de cada equipo**, identificado por su 
 - Un compilador de C. Lo necesita SQLite, que se compila junto con el servidor.
   - **Windows:** "Build Tools for Visual Studio" con la carga de trabajo *C++*.
   - **Linux:** `sudo apt install build-essential` en Debian/Ubuntu, o `sudo dnf groupinstall "Development Tools"` en RHEL/Fedora.
+  - **macOS:** `xcode-select --install`.
 
 ## 2. Compilar
 
@@ -52,7 +53,8 @@ cargo build --release     # binarios en target/release/
 
 Compila cada binario en el mismo sistema operativo donde va a correr:
 - el agente de Windows, en Windows;
-- el servidor y el agente de Linux, en Linux.
+- el servidor y el agente de Linux, en Linux;
+- el agente de macOS, en un Mac de la misma arquitectura (Apple Silicon o Intel) que los equipos donde va a correr.
 
 También se puede hacer compilación cruzada, pero no está documentada aquí.
 
@@ -198,6 +200,14 @@ sudo INVENTARIO_TOKEN="$T" /media/usb/inventario-agent https://inventario.tuempr
 
 Si el archivo no se ejecuta, dale permiso con `chmod +x inventario-agent`, o cópialo primero a `/tmp`, porque algunas USB se montan con `noexec`.
 
+**macOS** (no necesita `sudo`):
+
+```bash
+xattr -d com.apple.quarantine /Volumes/USB/inventario-agent   # quita el bloqueo de Gatekeeper si vino de USB o descarga
+read -rsp "Token: " T; echo
+INVENTARIO_TOKEN="$T" /Volumes/USB/inventario-agent https://inventario.tuempresa.com
+```
+
 Al terminar debe mostrar `inventario enviado`. Cierra la consola: el token solo vivía en esa sesión.
 
 ### Windows (Programador de tareas, como SYSTEM)
@@ -231,7 +241,18 @@ echo '0 10 * * * root . /etc/inventario-agent.env && INVENTARIO_TOKEN=$INVENTARI
   | sudo tee /etc/cron.d/inventario
 ```
 
-En Linux, la lista de programas se obtiene de `dpkg` (Debian/Ubuntu) o de `rpm` (RHEL/Fedora). En macOS el agente no lista programas.
+En Linux, la lista de programas se obtiene de `dpkg` (Debian/Ubuntu) o de `rpm` (RHEL/Fedora).
+
+### macOS (cron como root)
+
+```bash
+sudo install -m 755 inventario-agent /usr/local/bin/
+echo 'INVENTARIO_TOKEN=PEGA_AQUI_EL_TOKEN' | sudo tee /etc/inventario-agent.env
+sudo chmod 600 /etc/inventario-agent.env
+(sudo crontab -l 2>/dev/null; echo '0 10 * * * . /etc/inventario-agent.env && INVENTARIO_TOKEN=$INVENTARIO_TOKEN /usr/local/bin/inventario-agent https://inventario.tuempresa.com >/dev/null') | sudo crontab -
+```
+
+En macOS el agente reporta sistema operativo, CPU, RAM y discos, pero **no** marca, modelo, serial, programas instalados ni alertas de seguridad.
 
 ### Verificar
 
