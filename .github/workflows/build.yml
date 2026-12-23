@@ -70,8 +70,8 @@ jobs:
       # los binarios se llaman igual en cada OS: se renombran con el nombre del artifact
       - run: |
           mkdir out
-          for f in dist/*/*; do
-            dir=$(basename "$(dirname "$f")"); ext="${f##*/inventario-agent}"; ext="${ext##*/inventario-server}"
+          for f in $(find dist -type f); do
+            dir=$(echo "$f" | cut -d/ -f2); ext="${f##*/inventario-agent}"; ext="${ext##*/inventario-server}"
             mv "$f" "out/${dir}${ext}"
           done
           ls -l out
