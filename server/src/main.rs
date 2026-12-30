@@ -383,6 +383,25 @@ async fn update_asset(State(app): S, h: HeaderMap, Path(id): Path<i64>, Json(b):
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Borra el equipo con su historial, tickets y último reporte (si el reporte quedara, BACKFILL volvería a crear el equipo).
+fn remove_asset(db: &Connection, id: i64) -> R<()> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM machines WHERE hostname = (SELECT hostname FROM assets WHERE id = ?1) COLLATE NOCASE", [id])?;
+    tx.execute("DELETE FROM events WHERE asset_id = ?1", [id])?;
+    tx.execute("DELETE FROM tickets WHERE asset_id = ?1", [id])?;
+    if tx.execute("DELETE FROM assets WHERE id = ?1", [id])? == 0 {
+        return Err(E(StatusCode::NOT_FOUND));
+    }
+    Ok(tx.commit()?)
+}
+
+async fn delete_asset(State(app): S, h: HeaderMap, Path(id): Path<i64>) -> R<StatusCode> {
+    let db = app.db.lock().unwrap();
+    admin(&db, &h)?;
+    remove_asset(&db, id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn create_event(State(app): S, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<Value>) -> R<StatusCode> {
     let db = app.db.lock().unwrap();
     let u = admin(&db, &h)?;
@@ -467,7 +486,7 @@ async fn main() {
         .route("/api/users", get(users).post(create_user))
         .route("/api/users/{id}", put(update_user))
         .route("/api/assets", get(assets).post(create_asset))
-        .route("/api/assets/{id}", get(asset).put(update_asset))
+        .route("/api/assets/{id}", get(asset).put(update_asset).delete(delete_asset))
         .route("/api/assets/{id}/events", post(create_event))
         .route("/api/software", get(software))
         .route("/api/tickets", get(tickets).post(create_ticket))
@@ -500,6 +519,24 @@ mod tests {
         assert!(!verify("secreto123", "no-es-hash"));
         assert!(password(&json!({"password": "corta"})).is_err());
         assert_eq!(password(&json!({})).ok(), Some(None));
+    }
+
+    #[test]
+    fn deleted_asset_does_not_come_back() {
+        let db = Connection::open_in_memory().unwrap();
+        init(&db, Some("admin-pass".into()));
+        db.execute_batch("INSERT INTO assets (id, type, hostname) VALUES (1, 'Portátil', 'pc-01'), (2, 'Portátil', 'pc-02'), (3, 'Mouse', NULL);
+            INSERT INTO machines (hostname, data) VALUES ('PC-01', '{}'), ('PC-02', '{}');
+            INSERT INTO events (asset_id, kind, text) VALUES (1, 'Nota', 'x'), (2, 'Nota', 'x');
+            INSERT INTO tickets (asset_id, title, created_by) VALUES (1, 'x', 1), (2, 'x', 1);").unwrap();
+        remove_asset(&db, 1).unwrap();
+        remove_asset(&db, 3).unwrap(); // sin agente
+        assert_eq!(remove_asset(&db, 1).unwrap_err().0, StatusCode::NOT_FOUND);
+        db.execute(BACKFILL, []).unwrap();
+        for t in ["assets", "machines", "events", "tickets"] {
+            let n: i64 = db.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap();
+            assert_eq!(n, 1, "en {t} solo queda lo de pc-02");
+        }
     }
 
     #[test]

@@ -288,7 +288,11 @@ El panel no usa el token: sus usuarios no se ven afectados.
 
 ### Dar de baja un equipo
 
-Edítalo y pon el estado **Dado de baja**. No se borra, para conservar su hoja de vida. Los usuarios tampoco se borran: se marcan como inactivos y ya no pueden entrar.
+Edítalo y pon el estado **Dado de baja**: así conserva su hoja de vida. Los usuarios tampoco se borran: se marcan como inactivos y ya no pueden entrar.
+
+### Eliminar un equipo
+
+Para registros duplicados o de prueba, un administrador puede abrir el equipo y pulsar **Eliminar**. Borra también su hoja de vida, sus tickets y el último reporte, y no se puede deshacer. Desinstala antes el agente de ese equipo: si sigue reportando, el equipo vuelve a aparecer.
 
 ### Olvidé la contraseña de admin
 

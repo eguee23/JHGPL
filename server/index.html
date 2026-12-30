@@ -293,7 +293,7 @@ async function assetDetail(main, id) {
     ['Fecha de compra', a.purchase_date], ['Garantía hasta', a.warranty_until], ['Registrado', dt(a.created_at)], ['Observaciones', a.notes]];
   const temps = g ? (g.temperatures || []).map(t => t.celsius).filter(t => t != null) : [];
   main.innerHTML = `<header class="top"><h1>${esc(a.type)} · ${esc(a.tag || a.hostname || '#' + a.id)}</h1>
-    <span class="noprint">${admin ? '<button id="edit">Editar</button> <button id="ev">Registrar evento</button> ' : ''}
+    <span class="noprint">${admin ? '<button id="edit">Editar</button> <button id="ev">Registrar evento</button> <button id="del">Eliminar</button> ' : ''}
     <button id="tk">Nuevo ticket</button> <button onclick="print()">Imprimir hoja de vida</button></span></header>
     <div class="stack">
     <section class="card"><h3>Datos generales</h3><dl class="info">${info.map(([k, v]) =>
@@ -317,6 +317,11 @@ async function assetDetail(main, id) {
   main.querySelector('#tk').onclick = () => ticketForm(a.id);
   if (admin) {
     main.querySelector('#edit').onclick = () => assetForm(a);
+    main.querySelector('#del').onclick = async () => {
+      if (!confirm(`¿Eliminar ${a.tag || a.hostname || a.type + ' #' + a.id}? Se borran también su hoja de vida y sus tickets. No se puede deshacer.`
+        + (g ? '\n\nSi el agente sigue instalado en el equipo, volverá a aparecer con el próximo reporte.' : ''))) return;
+      try { await api('/assets/' + a.id, 'DELETE'); location.hash = '#/equipos'; } catch (x) { alert(x.message); }
+    };
     main.querySelector('#ev').onclick = () => openForm('Registrar evento en la hoja de vida', [
       { name:'kind', label:'Tipo de evento', opts:EVENT_KINDS, req:1 }, { name:'text', label:'Detalle', type:'textarea', req:1 },
     ], {}, o => api(`/assets/${a.id}/events`, 'POST', o));
