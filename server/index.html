@@ -14,7 +14,7 @@
   button.primary { background:var(--brand); border-color:var(--brand); color:var(--brand-ink); }
   button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
   input, select, textarea { font:inherit; width:100%; padding:.45rem .6rem; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
-  .layout { display:grid; grid-template-columns:230px 1fr; min-height:100vh; }
+  .layout { display:grid; grid-template-columns:230px minmax(0, 1fr); min-height:100vh; }
   nav { background:var(--side); color:#cbd5e1; padding:1.2rem .8rem; display:flex; flex-direction:column; gap:.2rem; }
   nav .logo { color:#fff; font-weight:700; font-size:1.05rem; padding:.2rem .6rem 1.2rem; }
   nav a { color:#cbd5e1; padding:.55rem .7rem; border-radius:8px; }
@@ -37,6 +37,10 @@
   .bar b { text-align:right; }
   .filters { display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:1rem; }
   .filters input { max-width:320px; } .filters select { max-width:200px; }
+  .cols { position:relative; }
+  .cols summary { padding:.45rem .9rem; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; }
+  .cols div { position:absolute; z-index:1; margin-top:.3rem; padding:.6rem .9rem; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px #0002; }
+  .cols label { display:flex; gap:.5rem; align-items:center; padding:.2rem 0; white-space:nowrap; } .cols input { width:auto; }
   .table { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); }
   table { border-collapse:collapse; width:100%; }
   th, td { padding:.6rem .8rem; text-align:left; vertical-align:top; border-bottom:1px solid var(--line); }
@@ -63,7 +67,7 @@
   .login { min-height:100vh; display:grid; place-items:center; }
   .login form { width:min(360px, 92vw); display:flex; flex-direction:column; gap:.9rem; }
   .login h1 { margin:0; font-size:1.3rem; }
-  @media (max-width:800px) { .layout { grid-template-columns:1fr; } nav { flex-direction:row; flex-wrap:wrap; } nav .foot { margin:0; border:0; } main { padding:1rem; } }
+  @media (max-width:800px) { .layout { grid-template-columns:minmax(0, 1fr); } nav { flex-direction:row; flex-wrap:wrap; } nav .foot { margin:0; border:0; } main { padding:1rem; } }
   @media print { nav, .noprint { display:none !important; } .layout { display:block; } body { background:#fff; } .card { break-inside:avoid; } }
 </style>
 </head>
@@ -210,7 +214,15 @@ async function dashboard(main) {
 
 const ASSET_COLS = [['tag','Código'],['type','Tipo'],['brand','Marca'],['model','Modelo'],['serial','Serial'],['hostname','Nombre de equipo'],
   ['status','Estado'],['location','Ubicación'],['assigned_name','Asignado a'],['assigned_area','Área'],['purchase_date','Compra'],
-  ['warranty_until','Garantía hasta'],['open_tickets','Tickets abiertos'],['last_report','Último reporte agente']];
+  ['warranty_until','Garantía hasta'],['open_tickets','Tickets abiertos'],['last_report','Último reporte agente'],['notes','Observaciones']];
+const HIDDEN_COLS = ['purchase_date','warranty_until','notes']; // ocultas en la lista hasta que el usuario las agregue
+const ASSET_CELL = { // campos que no se muestran como texto simple
+  tag: a => esc(a.tag || a.hostname),
+  status: a => badge(a.status),
+  assigned_name: a => esc(a.assigned_name) || '<span class="muted">Sin asignar</span>',
+  open_tickets: a => a.open_tickets ? badge('Abierto') + ' ' + a.open_tickets : '',
+  last_report: a => a.last_report ? `<small title="${dt(a.last_report)}">${days(a.last_report) > 7 ? '⚠ ' : ''}${dt(a.last_report).split(',')[0]}</small>` : '',
+};
 
 async function assetForm(a = {}) {
   const users = await api('/users');
@@ -231,26 +243,36 @@ async function assetForm(a = {}) {
 
 async function assetList(main) {
   const assets = await api('/assets'), admin = me.role === 'admin';
+  const saved = localStorage.getItem('cols')?.split(',');
+  let cols = ASSET_COLS.filter(([k]) => saved ? saved.includes(k) : !HIDDEN_COLS.includes(k));
   main.innerHTML = `<header class="top"><h1>${admin ? 'Equipos' : 'Mis equipos'}</h1>
     <button id="exp">Exportar CSV</button>${admin ? '<button class="primary" id="new">+ Nuevo equipo</button>' : ''}</header>
     <div class="filters"><input id="q" type="search" placeholder="Buscar código, serial, persona, programa…" aria-label="Buscar">
     <select id="ft" aria-label="Tipo"><option value="">Todos los tipos</option>${[...new Set(assets.map(a => a.type))].sort().map(t => opt(t)).join('')}</select>
-    <select id="fs" aria-label="Estado"><option value="">Todos los estados</option>${STATUS.map(s => opt(s)).join('')}</select></div>
+    <select id="fs" aria-label="Estado"><option value="">Todos los estados</option>${STATUS.map(s => opt(s)).join('')}</select>
+    <details class="cols"><summary>Campos</summary><div>${ASSET_COLS.map(c => `<label><input type="checkbox" value="${c[0]}" ${cols.includes(c) ? 'checked' : ''}>${c[1]}</label>`).join('')}</div></details></div>
     <p class="muted" id="n" role="status"></p>
-    <div class="table"><table><thead><tr><th>Código</th><th>Tipo</th><th>Marca / modelo</th><th>Serial</th><th>Asignado a</th><th>Ubicación</th><th>Estado</th><th>Tickets</th><th>Agente</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    <div class="table"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>`;
   let list = assets;
   const render = () => {
     const q = main.querySelector('#q').value.toLowerCase(), t = main.querySelector('#ft').value, s = main.querySelector('#fs').value;
     list = assets.filter(a => (!t || a.type === t) && (!s || a.status === s) && (!q || JSON.stringify(a).toLowerCase().includes(q)));
     main.querySelector('#n').textContent = list.length + ' equipo(s)';
-    main.querySelector('#rows').innerHTML = list.map(a => `<tr class="click" data-id="${a.id}">
-      <td><a href="#/equipo/${a.id}">${esc(a.tag || a.hostname || '#' + a.id)}</a>${a.tag && a.hostname ? `<br><small>${esc(a.hostname)}</small>` : ''}</td>
-      <td>${esc(a.type)}</td><td>${esc([a.brand, a.model].filter(Boolean).join(' '))}</td><td>${esc(a.serial)}</td>
-      <td>${esc(a.assigned_name) || '<span class="muted">Sin asignar</span>'}${a.assigned_area ? `<br><small>${esc(a.assigned_area)}</small>` : ''}</td>
-      <td>${esc(a.location)}</td><td>${badge(a.status)}</td><td>${a.open_tickets ? badge('Abierto') + ' ' + a.open_tickets : ''}</td>
-      <td>${a.last_report ? `<small title="${dt(a.last_report)}">${days(a.last_report) > 7 ? '⚠ ' : ''}${dt(a.last_report).split(',')[0]}</small>` : ''}</td></tr>`).join('');
+    main.querySelector('#head').innerHTML = cols.map(c => `<th>${c[1]}</th>`).join('');
+    // el enlace va en la primera columna visible, para abrir el equipo con teclado aunque se quite Código
+    main.querySelector('#rows').innerHTML = list.map(a => `<tr class="click" data-id="${a.id}">${cols.map(([k], i) => {
+      const cell = ASSET_CELL[k] ? ASSET_CELL[k](a) : esc(a[k]);
+      return `<td>${i ? cell : `<a href="#/equipo/${a.id}">${cell || '#' + a.id}</a>`}</td>`;
+    }).join('')}</tr>`).join('');
   };
   main.querySelectorAll('#q, #ft, #fs').forEach(e => e.oninput = render);
+  main.querySelector('.cols').onchange = e => {
+    const on = [...main.querySelectorAll('.cols input:checked')].map(i => i.value);
+    if (!on.length) { e.target.checked = true; return; } // siempre queda al menos un campo
+    cols = ASSET_COLS.filter(([k]) => on.includes(k));
+    localStorage.setItem('cols', on);
+    render();
+  };
   main.querySelector('#rows').onclick = e => { const tr = e.target.closest('tr'); if (tr) location.hash = '#/equipo/' + tr.dataset.id; };
   main.querySelector('#exp').onclick = () => csv('inventario.csv', list, ASSET_COLS);
   if (admin) main.querySelector('#new').onclick = () => assetForm();
