@@ -124,6 +124,29 @@ sudo systemctl enable --now inventario
 sudo systemctl status inventario       # debe mostrar "escuchando en http://..."
 ```
 
+### Alternativa: Docker
+
+No hay que compilar nada: cada push a `main` publica la imagen `ghcr.io/eguee23/jhgpl-server:latest`. En el servidor solo hacen falta Docker con Compose y el archivo `docker-compose.yml`:
+
+```bash
+sudo mkdir -p /opt/inventario && sudo chown "$USER" /opt/inventario && cd /opt/inventario
+curl -fLO https://raw.githubusercontent.com/eguee23/JHGPL/main/docker-compose.yml
+
+# Token y contraseña inicial (las comillas simples evitan que Compose interprete el signo $)
+cat > .env <<'EOF'
+INVENTARIO_TOKEN='PEGA_AQUI_EL_TOKEN'
+ADMIN_PASSWORD='UNA_CONTRASEÑA_LARGA'
+EOF
+chmod 600 .env
+
+docker compose up -d
+docker compose logs server       # debe mostrar "escuchando en http://..."
+```
+
+El panel queda en `http://IP:8080`. La base de datos vive en el volumen `data`, fuera del contenedor. **No uses `docker compose down -v`: borra ese volumen con todo el inventario.**
+
+Si vas a poner HTTPS delante (sección 5), cambia el puerto en `docker-compose.yml` a `"127.0.0.1:8080:8080"`. Docker abre los puertos sin pasar por `ufw`.
+
 ### Alternativa: servidor en Windows
 
 El binario no es un servicio de Windows. Para que arranque con el equipo, regístralo como tarea de inicio:
@@ -274,14 +297,30 @@ sudo -u inventario sqlite3 /var/lib/inventario/inventario.db ".backup '/var/back
 
 Prográmalo en cron. **No copies el archivo con `cp` mientras el servidor escribe**: puedes obtener una copia corrupta. Para restaurar, detén el servicio, reemplaza el archivo y vuelve a iniciarlo.
 
+Con Docker, detén el contenedor unos segundos para copiar el archivo:
+
+```bash
+cd /opt/inventario
+docker compose stop
+docker compose cp server:/data/inventario.db "./inventario-$(date +%F).db"
+docker compose start
+```
+
 ### Actualizar
 
 - **Servidor:** compila, reemplaza `/usr/local/bin/inventario-server` y ejecuta `sudo systemctl restart inventario`. La base de datos se conserva.
+- **Servidor en Docker:** haz antes un respaldo, espera a que termine el workflow `build` en GitHub y ejecuta esto. La base de datos se conserva:
+
+  ```bash
+  cd /opt/inventario
+  docker compose pull
+  docker compose up -d
+  ```
 - **Agentes:** reemplaza `inventario-agent.exe` en los equipos; la tarea programada sigue igual.
 
 ### Rotar el token
 
-1. Cambia el token en `/etc/inventario.env` y reinicia el servidor.
+1. Cambia el token en `/etc/inventario.env` y reinicia el servidor. Con Docker, cámbialo en `.env` y ejecuta `docker compose up -d`.
 2. Actualiza `agente.cmd` en todos los equipos. Hasta que lo hagas, esos equipos reciben `401` y no reportan.
 
 El panel no usa el token: sus usuarios no se ven afectados.
